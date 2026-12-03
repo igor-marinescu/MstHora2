@@ -1,0 +1,3 @@
+[submodule "lib/r_pico_lib"]
+	path = lib/r_pico_lib
+	url = git@github.com:igor-marinescu/r_pico_lib.git
