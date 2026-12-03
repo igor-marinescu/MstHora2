@@ -48,6 +48,26 @@
 //******************************************************************************
 // Local Constants
 //******************************************************************************
+
+static uint8_t spi_tx_buff[256];
+
+// SPI Constants
+static const spi_drv_dma_config_t spi_drv_dma_config = {
+    .spi = spi0,
+    .baudrate = 1000000,
+    .mode = 0,
+    .pin_tx = 19,
+    .pin_sck = 18,
+    .pin_rx = 16,
+    .pin_cs = 17,
+    .dma_irq_index = 0,
+    .tx_buf = spi_tx_buff,
+    .tx_buf_size = sizeof(spi_tx_buff),
+    .on_done = NULL,
+    .user_ctx = NULL
+};
+
+
 static const char * hex_digits_hi = "0123456789ABCDEF"; 
 
 static const uint8_t config_cmd_SH1106[] = {//1.3inch-SH1106
@@ -125,6 +145,11 @@ static uint8_t config_cmd_SSD1309[] = {// 2.42inch-SSD1309-OLED
 //******************************************************************************
 // Local Variables
 //******************************************************************************
+
+// SPI variables
+static spi_drv_dma_t spi_drv_dma_dev;
+
+// Display variables
 static uint8_t disp_data[1024];  // 8 pages * 128 bytes
 static uint8_t cmd_buff[sizeof(config_cmd_SSD1309)];
 static size_t cmd_cnt = 0;
@@ -241,7 +266,7 @@ void disp_init(void){
     disp_page = disp_col = 0;
     disp_font = disp_font_8;
 
-    spi_drv_dma_init();
+    spi_drv_dma_init(&spi_drv_dma_dev, &spi_drv_dma_config);
 
     gpio_init(OLED_RST_PIN);
     gpio_init(OLED_DC_PIN);
@@ -276,7 +301,7 @@ static bool send_page_addr(uint8_t page, uint8_t col){
 
     OLED_DC_0;
     
-    if(!spi_drv_dma_send(addr, sizeof(addr)))
+    if(!spi_drv_dma_send(&spi_drv_dma_dev, addr, sizeof(addr)))
         return false;
 
     int_page = page;
@@ -295,7 +320,7 @@ static bool send_page_data(uint8_t page){
 
     OLED_DC_1;
 
-    if(!spi_drv_dma_send(&(disp_data[(uint16_t)page << 7]), DISP_PAGE_SIZE))
+    if(!spi_drv_dma_send(&spi_drv_dma_dev, &(disp_data[(uint16_t)page << 7]), DISP_PAGE_SIZE))
         return false;
 
     // Display pointer auto-advances to the next page (column 0).
@@ -316,13 +341,13 @@ static bool send_page_data(uint8_t page){
 bool disp_poll(void){
 
     // Check if display busy
-    if(spi_drv_dma_is_busy())
+    if(spi_drv_dma_is_busy(&spi_drv_dma_dev))
         return (refresh_page_mask != 0);
 
     // Commands to send?
     if(cmd_cnt != 0){
         OLED_DC_0;
-        if(spi_drv_dma_send(cmd_buff, cmd_cnt))
+        if(spi_drv_dma_send(&spi_drv_dma_dev, cmd_buff, cmd_cnt))
             cmd_cnt = 0;
     }
 

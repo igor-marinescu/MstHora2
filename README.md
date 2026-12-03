@@ -2,6 +2,16 @@
 
 MstHora2 - the second improved version of the MstHora project (digital watch based on Raspberry Pi Pico).
 
+## r_pico_lib
+
+`r_pico_lib` is used as library and added as submodule:
+
+```bash
+git submodule add "git@github.com:igor-marinescu/r_pico_lib.git" lib/r_pico_lib
+git commit -m "Adding r_pico_lib as submodule"
+git push
+```
+
 ## CLI/Logging
 
 There are two CLI/Logging options UART or USB (pico_stdio_usb):
