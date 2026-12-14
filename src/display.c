@@ -54,7 +54,7 @@ static uint8_t spi_tx_buff[256];
 // SPI Constants
 static const spi_drv_dma_config_t spi_drv_dma_config = {
     .spi = spi0,
-    .baudrate = 1000000,
+    .baudrate = 10000000,
     .mode = 0,
     .pin_tx = 19,
     .pin_sck = 18,
@@ -238,7 +238,7 @@ supply (VCC around 12–13 V), and lowering it means changing the module, not th
 \brief  Set brightness (queued, sent by disp_poll)
 \return false if command buffer is full
 *******************************************************************************/
-bool disp_set_brightness(uint8_t contrast, uint8_t vcomh, uint8_t precharge){
+bool disp_set_brightness_raw(uint8_t contrast, uint8_t vcomh, uint8_t precharge){
 
     const uint8_t cmd[] = {
         0xFD, 0x12,         // Unlock (optional, defensive)
@@ -252,6 +252,60 @@ bool disp_set_brightness(uint8_t contrast, uint8_t vcomh, uint8_t precharge){
 
     memcpy(&cmd_buff[cmd_cnt], cmd, sizeof(cmd));   // append, don't overwrite pending init
     cmd_cnt += sizeof(cmd);
+    return true;
+}
+
+/***************************************************************************//**
+\brief  Set brightness (queued, sent by disp_poll)
+\param  brightness - brightness in percent: 0 = min, 100 = max.
+                     Values above 100 are treated as 100.
+\return false if command buffer is full
+
+The percentage is mapped onto three SSD1309 registers:
+  - Contrast (0x81):   linear 0x00..0xFF over 0..100 %
+  - Pre-charge (0xD9): phase1 fixed at 2, phase2 linear 2..8 (0x22..0x82)
+  - VCOMH (0xDB):      0x00 (~0.65*VCC) below 50 %, 0x34 (~0.78*VCC) from 50 %
+                       (only discrete levels are documented, so no interpolation)
+At 100 % the values equal the init sequence (0xFF, 0x82, 0x34).
+*******************************************************************************/
+bool disp_set_brightness(uint8_t brightness){
+
+    if(brightness > 100)
+        brightness = 100;
+
+    const uint8_t contrast  = (uint8_t)(((uint16_t)brightness * 0xFF) / 100);
+    const uint8_t phase2    = (uint8_t)(2 + ((uint16_t)brightness * 6) / 100);
+    const uint8_t precharge = (uint8_t)((phase2 << 4) | 0x02);
+    const uint8_t vcomh     = (brightness < 50) ? 0x00 : 0x34;
+
+    const uint8_t cmd[] = {
+        0xFD, 0x12,         // Unlock (optional, defensive)
+        0x81, contrast,     // Contrast
+        0xDB, vcomh,        // VCOMH deselect level
+        0xD9, precharge,    // Pre-charge period
+    };
+
+    if((cmd_cnt + sizeof(cmd)) > sizeof(cmd_buff))
+        return false;
+
+    memcpy(&cmd_buff[cmd_cnt], cmd, sizeof(cmd));   // append, don't overwrite pending init
+    cmd_cnt += sizeof(cmd);
+    return true;
+}
+
+/***************************************************************************//**
+\brief  Set brightness (queued, sent by disp_poll)
+\return false if command buffer is full
+*******************************************************************************/
+bool disp_on(bool on){
+
+    uint8_t cmd_on_off = on ? 0xAF : 0xAE;
+
+    if((cmd_cnt + sizeof(cmd_on_off)) > sizeof(cmd_buff))
+        return false;
+
+    memcpy(&cmd_buff[cmd_cnt], &cmd_on_off, sizeof(cmd_on_off));   // append, don't overwrite pending init
+    cmd_cnt += sizeof(cmd_on_off);
     return true;
 }
 

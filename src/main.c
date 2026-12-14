@@ -15,6 +15,8 @@
 #include "display.h"
 #include "i2c_drv.h"
 #include "i2c_rtc.h"
+#include "i2c_bh1750.h"
+#include "i2c_manager.h"
 
 #include "digits.h"
 
@@ -23,7 +25,22 @@
 //******************************************************************************
 #define BOLD_RED_TEXT   "\033[1;31m"
 #define NORMAL_TEXT     "\033[0m"
-#define TP1_PIN         22
+
+//******************************************************************************
+// Global variables
+//******************************************************************************
+
+// Convert lx value to display intensity
+//                      0  1  2   3   4   5   6   7    8    9    10   11   12   13   14   15
+const int lx_table[] = {0, 5, 10, 25, 40, 60, 80, 110, 140, 180, 220, 270, 320, 380, 440, 520};
+const int lx_table_cnt = sizeof(lx_table) / sizeof(int);
+int lx_to_display_intensity(int lx_value);
+uint8_t lx_to_display_brightness(int lx_value);
+
+// Display intensity
+uint8_t display_brightness = 0;
+uint8_t display_bright_new = 0;
+int lx_val = 0;
 
 /***************************************************************************//**
 * @brief Get System Time in us
@@ -35,6 +52,22 @@ uint32_t get_sys_ustime(void)
     uint32_t lr = timer_hw->timelr;
     timer_hw->timehr;
     return lr;
+}
+
+/***************************************************************************//**
+* @brief Callback when I2C RTC Set finished
+* @param result [in] RTC Set result (i2c_err_t converted to int)
+*******************************************************************************/
+void callback_i2c_rtc_set(int result)
+{
+    i2c_err_t i2c_err = (i2c_err_t) result;
+    if(i2c_err == i2c_success)
+    {
+        io_printf("callback_i2c_rtc_set success\r\n");
+    }
+    else{
+        io_printf("callback_i2c_rtc_set error(%i)\r\n", i2c_err);
+    }
 }
 
 /***************************************************************************//**
@@ -124,7 +157,6 @@ bool cli_func_regdump(int argc, char ** args)
 *******************************************************************************/
 bool cli_func_test(int argc, char ** args)
 {
-    long test_page = 0;
     long test_idx = 0;
 
     if(argc > 1){
@@ -132,25 +164,20 @@ bool cli_func_test(int argc, char ** args)
             return false;
     }
 
+    /*
     if(argc > 2){
         if(!utils_get_long(&test_page, args[2], CLI_WORD_SIZE))
             return false;
     }
+    */
 
-    io_printf("test page %i idx %i:\r\n", test_page, test_idx);
+    io_printf("test idx %i:\r\n", test_idx);
 
     if(test_idx == 1){
-        disp_set_font(disp_font_8);
-        disp_goto(2, 20);
-        disp_puts("Hello World!");
-    }
-    else if(test_idx == 2){
-        disp_set_font(disp_font_16);
-        disp_goto(4, 30);
-        disp_puts("Igoras");
+
     }
     else {
-        disp_clear();
+
     }
 
     return true;
@@ -236,12 +263,15 @@ bool cli_func_rtc_set(int argc, char ** args)
     io_printf("(%i)\r\n", dt.tm_wday);
 
     // Write RTC in blocking mode
+    /*
     if(i2c_rtc_write_blocking(&dt) == i2c_success){
         io_printf("success\r\n");
     }
     else{
         io_printf("error\r\n");
     }
+    */
+    i2c_man_req_rtc_set(&dt, callback_i2c_rtc_set);
 
     return true;
 }
@@ -256,35 +286,18 @@ bool cli_func_contrast(int argc, char ** args)
 {
     long val = 0;
 
-    uint8_t contrast = 0;
-    uint8_t vcomh = 0;
-    uint8_t precharge = 0;
-
     if(argc > 1){
         if(!utils_get_long(&val, args[1], CLI_WORD_SIZE))
             return false;
     }
 
-    contrast = (uint8_t) val;
+    // Clamp before the cast so e.g. 300 does not wrap to 44
+    if(val < 0)   val = 0;
+    if(val > 100) val = 100;
 
-    if(argc > 2){
-        if(!utils_get_long(&val, args[2], CLI_WORD_SIZE))
-            return false;
-    }
+    io_printf("brightness %i\r\n", (int) val);
 
-    vcomh = (uint8_t) val;
-
-    if(argc > 3){
-        if(!utils_get_long(&val, args[3], CLI_WORD_SIZE))
-            return false;
-    }
-
-    precharge = (uint8_t) val;
-
-    io_printf("contrast %i %i %i\r\n", contrast, vcomh, precharge);
-
-    disp_set_brightness(contrast, vcomh, precharge);
-    return true;
+    return disp_set_brightness((uint8_t) val);
 }
 
 /***************************************************************************//**
@@ -295,12 +308,12 @@ void display_time(struct tm * ptr_time){
     static uint32_t tmr100ms_cnt = 0;
     static uint32_t dot_blink_cnt = 0;
 
-    disp_clear();
-
     if(aon_timer_get_time_calendar(ptr_time)){
+
         disp_clear();
 
-        disp_image(0,  0, digits_8x30[ptr_time->tm_hour / 10]);
+        if(ptr_time->tm_hour >= 10)
+            disp_image(0,  0, digits_8x30[ptr_time->tm_hour / 10]);
         disp_image(0, 30, digits_8x30[ptr_time->tm_hour % 10]);
 
         disp_image(0, 68, digits_8x30[ptr_time->tm_min / 10]);
@@ -315,6 +328,12 @@ void display_time(struct tm * ptr_time){
             disp_image(2, 62, &digits_dot);
             disp_image(5, 61, &digits_dot);
         }
+
+        disp_set_font(disp_font_8);
+        disp_goto(1, 0);
+        disp_uint32(lx_val);
+        disp_goto(2, 0);
+        disp_uint32(display_brightness);
 
         /*
         disp_set_font(disp_font_48);
@@ -343,8 +362,14 @@ int main(void)
     gpio_set_dir(LED_PIN, GPIO_OUT);
 
     gpio_init(TP1_PIN);
+    gpio_init(TP2_PIN);
+    gpio_init(TP3_PIN);
     gpio_set_dir(TP1_PIN, GPIO_OUT);
+    gpio_set_dir(TP2_PIN, GPIO_OUT);
+    gpio_set_dir(TP3_PIN, GPIO_OUT);
     gpio_put(TP1_PIN, 0);
+    gpio_put(TP2_PIN, 0);
+    gpio_put(TP3_PIN, 0);
 
     io_init();
     
@@ -365,6 +390,8 @@ int main(void)
     i2c_drv_init();
     i2c_drv_set_utime_func(get_sys_ustime);
     i2c_rtc_init();
+    i2c_bh1750_init();
+    i2c_man_init();
 
     struct tm act_time;
 
@@ -385,68 +412,81 @@ int main(void)
         }
     }
 
-    uint32_t sys_time = get_sys_ustime();
-    uint32_t new_time;
-    uint32_t sys_cycle = 0;
+    uint32_t new_time = get_sys_ustime();
+    uint32_t sys_time_100ms = new_time;
+
     uint32_t rtc_rd_cnt = 0;
     uint32_t min_cnt = 0;
 
     while (true) {
-        //gpio_put(LED_PIN, 1);
-        //printf("Hello from my project!\n");
-        //sleep_ms(500);
-        //gpio_put(LED_PIN, 0);
-        //sleep_ms(500);
 
-        //char buf[32];
-        //strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &t);
-        //printf("%s\n", buf);
+        TP_TGL(TP1_PIN); //!!! to be deleted
 
-        // Get 100ms difference
         new_time = get_sys_ustime();
-        if(get_diff_ustime(new_time, sys_time) >= 100000){
 
-            sys_time = new_time;
-            sys_cycle++;
-            //gpio_put(TP1_PIN, (sys_cycle & 1) ? 1 : 0);
+        // I2C RTC, BH1750, memory poll
+        i2c_man_update_t updated_val = i2c_man_poll(new_time);
+        if(updated_val == i2c_man_update_rtc){
+            struct tm * t = i2c_rtc_get_datetime();
+            memcpy(&act_time, t, sizeof(act_time));
 
-            display_time(&act_time);
+            // Normalize fields and fills in tm_wday
+            mktime(&act_time);
 
-            // Every 1 min re-read RTC (1min = 60sec = 60000ms -> 60.000ms/100ms = 600)
-            // and adjust display contrast
-            rtc_rd_cnt++;
-            if(rtc_rd_cnt >= 600){
-                rtc_rd_cnt = 0;
+            // Set the AON timer
+            aon_timer_set_time_calendar(&act_time);
+        }
+        else if(updated_val == i2c_man_update_bh1750){
 
-                min_cnt++;
-                //gpio_put(TP1_PIN, (min_cnt & 1) ? 1 : 0);
-
-                // Read RTC Time
-                if(i2c_rtc_read_blocking() == i2c_success){
-
-                    struct tm * t = i2c_rtc_get_datetime();
-                    memcpy(&act_time, t, sizeof(act_time));
-
-                    // Normalize fields and fills in tm_wday
-                    mktime(&act_time);
-
-                    // Set the AON timer
-                    aon_timer_set_time_calendar(&act_time);
-                }
-
-                // Set display contrast
-                if((act_time.tm_hour >= 16) && (act_time.tm_hour <= 5)){
-                    // Minimal contrast
-                    disp_set_brightness(0, 0, 0x11);
-                }
-                else {
-                    // Medium contrast
-                    disp_set_brightness(0x7F, 0x34, 0x82);
-                }
+            lx_val = i2c_bh1750_get_val();
+            display_bright_new = lx_to_display_brightness(lx_val);
+            if(display_bright_new != display_brightness){
+                if(display_bright_new > display_brightness)
+                    display_brightness++;
+                else
+                    display_brightness--;
+                disp_set_brightness(display_brightness);
             }
+        }
+            
+        // Get 100ms difference
+        if(get_diff_ustime(new_time, sys_time_100ms) >= 100000){
+            sys_time_100ms = new_time;
+            display_time(&act_time);
         }
 
         cli_poll();
         disp_poll();
     }
+}
+
+/***************************************************************************//**
+* @brief Convert lx value to display intensity
+* @param lx_value [in] lx value
+* @return new display intensity based on lx
+*******************************************************************************/
+int lx_to_display_intensity(int lx_value)
+{
+    int idx;
+    for(idx = 1; idx < lx_table_cnt; idx++)
+    {
+        if(lx_value < lx_table[idx])
+            break;
+    }
+    return (idx - 1);
+}
+
+uint8_t lx_to_display_brightness(int lx_value)
+{
+    int brightness = 100;
+    for(int idx = 1; idx < lx_table_cnt; idx++)
+    {
+        if(lx_value < lx_table[idx]){
+            brightness = ((idx - 1) * 100) / lx_table_cnt;
+            break;
+        }
+    }
+    if(brightness > 100)
+        brightness = 100;
+    return (uint8_t) brightness;
 }

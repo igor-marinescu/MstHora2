@@ -33,9 +33,7 @@ if (NOT IO_INTERFACE STREQUAL "UART" AND NOT IO_INTERFACE STREQUAL "USB")
 endif ()
 message(STATUS "in_out serial interface: ${IO_INTERFACE}")
 
-#add_executable(msthora2
-#    main.c
-#)
+# -----------------------------------------------------------------------------
 add_executable(msthora2)
 target_sources(msthora2 PRIVATE
         utils.c utils.h
@@ -47,6 +45,10 @@ target_sources(msthora2 PRIVATE
         ustime.c ustime.h
         i2c_drv.c i2c_drv.h 
         i2c_rtc.c i2c_rtc.h 
+        i2c_mem.c i2c_mem.h
+        i2c_bh1750.c i2c_bh1750.h
+        i2c_manager.c i2c_manager.h
+        test_mem.c test_mem.h
         digits.c digits.h 
         main.c
         )

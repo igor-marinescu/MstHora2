@@ -84,7 +84,9 @@ void disp_hex8(uint8_t val);
 void disp_hex16(uint16_t val);
 void disp_hex32(uint32_t val);
 
-bool disp_set_brightness(uint8_t contrast, uint8_t vcomh, uint8_t precharge);
+bool disp_set_brightness_raw(uint8_t contrast, uint8_t vcomh, uint8_t precharge);
+bool disp_set_brightness(uint8_t brightness);
+bool disp_on(bool on);
 
 //******************************************************************************
 #endif  // __DISPLAY_H
