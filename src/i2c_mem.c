@@ -38,6 +38,8 @@
 // Global Variables
 //******************************************************************************
 
+static i2c_drv_t * i2c_bus = NULL;  //!< I2C bus the device is connected to
+
 // Read memory variables
 static uint8_t * rd_dst_ptr;    //!< Pointer to buffer where read data is stored
 static uint16_t rd_src_addr;    //!< Source Address from where the data is read
@@ -52,13 +54,16 @@ static int wr_req_len;              //!< Requested data len to write in one tran
 static int wr_len;                  //!< The length of data to write
 
 static int abort_retry_idx;         //!< Index of retry in case of an abort response
+static int abort_tries;             //!< Max. number of retries in case of an abort response
 
 /***************************************************************************//**
 * @brief Init i2c Memory Driver. Must be called in main in init phase
+* @param bus [in] initialized i2c_drv instance of the bus the device is connected to
 *******************************************************************************/
-void i2c_mem_init(void)
+void i2c_mem_init(i2c_drv_t * bus)
 {
-
+    i2c_bus = bus;
+    abort_tries = (int)(I2C_MEM_WRITE_TIME_US / i2c_drv_get_byte_time_us(bus));
 }
 
 /***************************************************************************//**
@@ -90,7 +95,7 @@ int i2c_mem_read_request(const uint16_t src_addr, int len)
     // Set address and initiate read
     addr_buff[0] = (uint8_t) (src_addr >> 8) & 0x0F;
     addr_buff[1] = (uint8_t) (src_addr);
-    if(!i2c_drv_transfer_start(I2C_MEM_DEV_ADDR, addr_buff, 2, len))
+    if(!i2c_drv_transfer_start(i2c_bus, I2C_MEM_DEV_ADDR, addr_buff, 2, len))
     {
         I2C_MEM_LOG("i2c_mem_read_request: busy\r\n");
         len = -1;
@@ -149,7 +154,7 @@ i2c_err_t i2c_mem_read_poll(void)
 {
     uint32_t tmp32;
 
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;
@@ -157,7 +162,7 @@ i2c_err_t i2c_mem_read_poll(void)
     case i2c_state_full:
         I2C_MEM_LOG("i2c_mem_read_poll: i2c_state_full\r\n");
         // New data block successfully received, copy it and send next request
-        if(i2c_drv_get_rx_data(rd_dst_ptr, rd_len) == rd_req_len)
+        if(i2c_drv_get_rx_data(i2c_bus, rd_dst_ptr, rd_len) == rd_req_len)
         {
             rd_len -= rd_req_len;
             rd_dst_ptr += rd_req_len;
@@ -185,14 +190,14 @@ i2c_err_t i2c_mem_read_poll(void)
         return i2c_err_length;
 
     case i2c_state_abort:
-        tmp32 = i2c_drv_get_abort_source();
-        I2C_MEM_LOG("i2c_mem_read_poll: i2c_err_abort (%08lx) %i/%i\r\n", tmp32, abort_retry_idx, I2C_MEM_ABORT_TRIES);
+        tmp32 = i2c_drv_get_abort_source(i2c_bus);
+        I2C_MEM_LOG("i2c_mem_read_poll: i2c_err_abort (%08lx) %i/%i\r\n", tmp32, abort_retry_idx, abort_tries);
         // If i2c mem is busy writing data?
         // AT24C32 Datasheet: Write Operations:
         // At this time the EEPROM enters an internally-timed write cycle, t_WR (~10..20ms), 
         // to the nonvolatile memory. All inputs are disabled during 
         // this write cycle and the EEPROM will not respond until the write is complete 
-        if((tmp32 == 0x01ul) && (abort_retry_idx < I2C_MEM_ABORT_TRIES))
+        if((tmp32 == 0x01ul) && (abort_retry_idx < abort_tries))
         {
             abort_retry_idx++;
             rd_req_len = i2c_mem_read_request(rd_src_addr, rd_len);
@@ -279,7 +284,7 @@ int i2c_mem_write_request(const uint16_t dst_addr, const uint8_t * src_ptr, int 
     wr_page[0] = (uint8_t) (dst_addr >> 8) & 0x0F;
     wr_page[1] = (uint8_t) (dst_addr);
     memcpy(&wr_page[2], src_ptr, len);
-    if(!i2c_drv_transfer_start(I2C_MEM_DEV_ADDR, wr_page, 2 + len, 0))
+    if(!i2c_drv_transfer_start(i2c_bus, I2C_MEM_DEV_ADDR, wr_page, 2 + len, 0))
     {
         I2C_MEM_LOG("i2c_mem_write_request: busy\r\n");
         len = -1;
@@ -338,7 +343,7 @@ i2c_err_t i2c_mem_write_poll(void)
 {
     uint32_t tmp32;
 
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;
@@ -368,14 +373,14 @@ i2c_err_t i2c_mem_write_poll(void)
         return i2c_success;
 
     case i2c_state_abort:
-        tmp32 = i2c_drv_get_abort_source();
-        I2C_MEM_LOG("i2c_mem_write_poll: i2c_err_abort (%08lx) %i/%i\r\n", tmp32, abort_retry_idx, I2C_MEM_ABORT_TRIES);
+        tmp32 = i2c_drv_get_abort_source(i2c_bus);
+        I2C_MEM_LOG("i2c_mem_write_poll: i2c_err_abort (%08lx) %i/%i\r\n", tmp32, abort_retry_idx, abort_tries);
         // If i2c mem is busy writing data?
         // AT24C32 Datasheet: Write Operations:
         // At this time the EEPROM enters an internally-timed write cycle, t_WR (~10..20ms), 
         // to the nonvolatile memory. All inputs are disabled during 
         // this write cycle and the EEPROM will not respond until the write is complete 
-        if((tmp32 == 0x01ul) && (abort_retry_idx < I2C_MEM_ABORT_TRIES))
+        if((tmp32 == 0x01ul) && (abort_retry_idx < abort_tries))
         {
             abort_retry_idx++;
             wr_req_len = i2c_mem_write_request(wr_dst_addr, wr_src_ptr, wr_len);

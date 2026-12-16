@@ -43,7 +43,6 @@ target_sources(msthora2 PRIVATE
         display.c display.h 
         datetime_utils.c datetime_utils.h
         ustime.c ustime.h
-        i2c_drv.c i2c_drv.h 
         i2c_rtc.c i2c_rtc.h 
         i2c_mem.c i2c_mem.h
         i2c_bh1750.c i2c_bh1750.h
@@ -61,6 +60,7 @@ target_link_libraries(msthora2
     hardware_i2c
     pico_aon_timer
     spi_drv_dma
+    i2c_drv
     # hardware_i2c hardware_spi hardware_pwm hardware_adc hardware_pio ...
     # pico_cyw43_arch_none   (Pico W onboard LED / WiFi)
     # pico_multicore

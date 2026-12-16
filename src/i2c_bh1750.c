@@ -36,15 +36,18 @@
 // Global Variables
 //******************************************************************************
 
+static i2c_drv_t * i2c_bus = NULL;  //!< I2C bus the device is connected to
+
 static uint8_t bh1750_rx_raw[2];    // Buffer used to read BH1750 raw data
 static uint16_t bh1750_rx_val = 0;  // Received Light Value
 
 /***************************************************************************//**
 * @brief Init BH1750 Driver. Must be called in main in init phase
+* @param bus [in] initialized i2c_drv instance of the bus the device is connected to
 *******************************************************************************/
-void i2c_bh1750_init(void)
+void i2c_bh1750_init(i2c_drv_t * bus)
 {
-
+    i2c_bus = bus;
 }
 
 /***************************************************************************//**
@@ -57,7 +60,7 @@ void i2c_bh1750_init(void)
 i2c_err_t i2c_bh1750_cmd_start(const uint8_t cmd)
 {
     // Initiate write command
-    if(!i2c_drv_transfer_start(BH1750_DEV_ADDR, &cmd, sizeof(cmd), 0))
+    if(!i2c_drv_transfer_start(i2c_bus, BH1750_DEV_ADDR, &cmd, sizeof(cmd), 0))
     {
         I2C_BH1750_LOG("i2c_bh1750_cmd_start: busy\r\n");
         return i2c_err_busy;
@@ -75,7 +78,7 @@ i2c_err_t i2c_bh1750_cmd_start(const uint8_t cmd)
 *******************************************************************************/
 i2c_err_t i2c_bh1750_cmd_poll(void)
 {
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;
@@ -109,7 +112,7 @@ i2c_err_t i2c_bh1750_cmd_poll(void)
 i2c_err_t i2c_bh1750_read_start(void)
 {
     // Set address and initiate read
-    if(!i2c_drv_transfer_start(BH1750_DEV_ADDR, NULL, 0, sizeof(bh1750_rx_raw)))
+    if(!i2c_drv_transfer_start(i2c_bus, BH1750_DEV_ADDR, NULL, 0, sizeof(bh1750_rx_raw)))
     {
         I2C_BH1750_LOG("i2c_bh1750_read_start: busy\r\n");
         return i2c_err_busy;
@@ -127,14 +130,14 @@ i2c_err_t i2c_bh1750_read_start(void)
 *******************************************************************************/
 i2c_err_t i2c_bh1750_read_poll(void)
 {
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;
 
     case i2c_state_full:
         I2C_BH1750_LOG("i2c_bh1750_read_poll: i2c_state_full\r\n");
-        if(i2c_drv_get_rx_data(bh1750_rx_raw, sizeof(bh1750_rx_raw)) == sizeof(bh1750_rx_raw))
+        if(i2c_drv_get_rx_data(i2c_bus, bh1750_rx_raw, sizeof(bh1750_rx_raw)) == sizeof(bh1750_rx_raw))
         {
             I2C_BH1750_DUMP(bh1750_rx_raw, sizeof(bh1750_rx_raw), 0UL);
             bh1750_rx_val = (uint16_t) bh1750_rx_raw[0];

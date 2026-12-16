@@ -69,7 +69,7 @@
 //******************************************************************************
 
 // Init i2c RTC Driver. Must be called in main in init phase
-void i2c_rtc_init(void);
+void i2c_rtc_init(i2c_drv_t * bus);
 
 // Start reading RTC in non blocking mode
 i2c_err_t i2c_rtc_read_start(void);

@@ -9,12 +9,14 @@
 #include <time.h>
 #include "pico/stdlib.h"
 #include "pico/aon_timer.h"
+#include "hardware/irq.h"
 #include "in_out.h"
 #include "cli.h"
 #include "utils.h"
 #include "display.h"
 #include "i2c_drv.h"
 #include "i2c_rtc.h"
+#include "i2c_mem.h"
 #include "i2c_bh1750.h"
 #include "i2c_manager.h"
 
@@ -41,6 +43,18 @@ uint8_t lx_to_display_brightness(int lx_value);
 uint8_t display_brightness = 0;
 uint8_t display_bright_new = 0;
 int lx_val = 0;
+
+// I2C bus (RTC, EEPROM, BH1750)
+static i2c_drv_t i2c_bus;
+
+static const i2c_drv_config_t i2c_bus_cfg = {
+    .i2c          = i2c1,
+    .baudrate     = 400000ul,
+    .pin_sda      = 14,
+    .pin_scl      = 15,
+    .pull_up      = true,
+    .irq_priority = PICO_HIGHEST_IRQ_PRIORITY,
+};
 
 /***************************************************************************//**
 * @brief Get System Time in us
@@ -387,10 +401,11 @@ int main(void)
     cli_add_func("contrast", NULL,  cli_func_contrast,      "contrast <contast> <vcomh> <precharge>");
 
     disp_init();
-    i2c_drv_init();
-    i2c_drv_set_utime_func(get_sys_ustime);
-    i2c_rtc_init();
-    i2c_bh1750_init();
+    if(!i2c_drv_init(&i2c_bus, &i2c_bus_cfg))
+        io_puts("Error: i2c_drv_init failed\r\n");
+    i2c_rtc_init(&i2c_bus);
+    i2c_mem_init(&i2c_bus);
+    i2c_bh1750_init(&i2c_bus);
     i2c_man_init();
 
     struct tm act_time;

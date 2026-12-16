@@ -59,7 +59,7 @@
 //******************************************************************************
 
 // Init BH1750 Driver. Must be called in main in init phase
-void i2c_bh1750_init(void);
+void i2c_bh1750_init(i2c_drv_t * bus);
 
 // Start write BH1750 command in non blocking mode
 i2c_err_t i2c_bh1750_cmd_start(const uint8_t cmd);

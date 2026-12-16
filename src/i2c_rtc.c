@@ -39,6 +39,8 @@
 // Global Variables
 //******************************************************************************
 
+static i2c_drv_t * i2c_bus = NULL;  //!< I2C bus the device is connected to
+
 /*
 *       Bit |   7   |   6   |   5   |   4   |   3   |   2   |   1   |   0   |
 *   --------+-------+-------+-------+-------+-------+-------+-------+-------+---------------
@@ -76,10 +78,11 @@ static uint16_t act_ctrl_st = I2C_RTC_CTL_INVALID;    // last read control/statu
 
 /***************************************************************************//**
 * @brief Init i2c RTC Driver. Must be called in main in init phase
+* @param bus [in] initialized i2c_drv instance of the bus the device is connected to
 *******************************************************************************/
-void i2c_rtc_init(void)
+void i2c_rtc_init(i2c_drv_t * bus)
 {
-
+    i2c_bus = bus;
 }
 
 /***************************************************************************//**
@@ -290,7 +293,7 @@ i2c_err_t i2c_rtc_read_start(void)
 {
     // Set address and initiate read
     uint8_t reg_addr = 0;
-    if(!i2c_drv_transfer_start(I2C_RTC_DEV_ADDR, &reg_addr, 1, sizeof(rtc_rx_raw)))
+    if(!i2c_drv_transfer_start(i2c_bus, I2C_RTC_DEV_ADDR, &reg_addr, 1, sizeof(rtc_rx_raw)))
     {
         I2C_RTC_LOG("i2c_rtc_read: busy\r\n");
         return i2c_err_busy;
@@ -308,14 +311,14 @@ i2c_err_t i2c_rtc_read_start(void)
 *******************************************************************************/
 i2c_err_t i2c_rtc_read_poll(void)
 {
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;
 
     case i2c_state_full:
         I2C_RTC_LOG("i2c_rtc_read_poll: i2c_state_full\r\n");
-        if(i2c_drv_get_rx_data(rtc_rx_raw, sizeof(rtc_rx_raw)) == sizeof(rtc_rx_raw))
+        if(i2c_drv_get_rx_data(i2c_bus, rtc_rx_raw, sizeof(rtc_rx_raw)) == sizeof(rtc_rx_raw))
         {
             I2C_RTC_DUMP(rtc_rx_raw, sizeof(rtc_rx_raw), 0UL);
             if(!rtc_extract_from_mem(rtc_rx_raw, sizeof(rtc_rx_raw)))
@@ -385,7 +388,7 @@ i2c_err_t i2c_rtc_write_start(const struct tm * ptr_datetime)
     I2C_RTC_DUMP(&rtc_tx_raw[1], sizeof(rtc_tx_raw) - 1, 0UL);
 
     // Initiate write
-    if(!i2c_drv_transfer_start(I2C_RTC_DEV_ADDR, rtc_tx_raw, sizeof(rtc_tx_raw), 0)){
+    if(!i2c_drv_transfer_start(i2c_bus, I2C_RTC_DEV_ADDR, rtc_tx_raw, sizeof(rtc_tx_raw), 0)){
         I2C_RTC_LOG("i2c_rtc_set: busy\r\n");
         return i2c_err_busy;
     }
@@ -402,7 +405,7 @@ i2c_err_t i2c_rtc_write_start(const struct tm * ptr_datetime)
 *******************************************************************************/
 i2c_err_t i2c_rtc_write_poll(void)
 {
-    switch(i2c_drv_poll_state())
+    switch(i2c_drv_poll_state(i2c_bus))
     {
     case i2c_state_busy:
         return i2c_err_busy;

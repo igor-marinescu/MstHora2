@@ -40,11 +40,11 @@
 // (answered with NAK) while attempting to access the device. 
 // AT24C32 Datasheet says it takes max ~10ms to write a page.
 // We retry to access the memory continuously, until it answers with ACK.
-// The below defines the number of tries (in bytes) in case of a NAK:
+// The number of tries (in bytes) in case of a NAK is computed at init:
 //
-//            nr_tries = 10ms / time_to_send_a_byte
+//            nr_tries = I2C_MEM_WRITE_TIME_US / time_to_send_a_byte
 //
-#define I2C_MEM_ABORT_TRIES  10000ul/I2C_DRV_UTIME_BYTE
+#define I2C_MEM_WRITE_TIME_US   10000ul
 
 #ifdef I2C_MEM_DEBUG
 #define I2C_MEM_LOG(...)     DEBUG_PRINTF(__VA_ARGS__)
@@ -57,7 +57,7 @@
 //******************************************************************************
 
 // Init i2c Memory Driver. Must be called in main in init phase
-void i2c_mem_init(void);
+void i2c_mem_init(i2c_drv_t * bus);
 
 // Start read memory in non blocking mode
 i2c_err_t i2c_mem_read_start(uint8_t * dst_ptr, const uint16_t src_addr, int len);
