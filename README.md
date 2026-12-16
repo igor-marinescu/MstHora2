@@ -4,7 +4,9 @@ MstHora2 - the second improved version of the MstHora project (digital watch bas
 
 ## r_pico_lib
 
-`r_pico_lib` is used as library and added as submodule:
+`r_pico_lib` is used as library and added as submodule.
+
+### Adding r_pico_lib
 
 ```bash
 git submodule add "git@github.com:igor-marinescu/r_pico_lib.git" lib/r_pico_lib
@@ -12,17 +14,68 @@ git commit -m "Adding r_pico_lib as submodule"
 git push
 ```
 
-## CLI/Logging
+### Updating r_pico_lib
 
-There are two CLI/Logging options UART or USB (pico_stdio_usb):
+When `r_pico_lib` has been changed (new changes commited and pushed to the `r_pico_lib` repository), we need to update the main project to point to the new commits in `r_pico_lib`.
 
-### USB
+Pull the latest commit from the `r_pico_lib` remote:
 
-How to select it:
+```bash
+git submodule update --remote --recursive
+```
+
+The main project now shows the submodule as changed (`git status` shows `modified: lib/r_pico_lib (new commits)`). 
+Record the new commit and push it:
+
+```bash
+git add lib/r_pico_lib
+git commit -m "Update lib/r_pico_lib submodule to latest"
+git push
+```
+
+If you skip this, other clones (and your own fresh checkouts) will keep getting the old submodule commit.
+
+For other machines or clones: once that commit is pushed, another clone gets the new files with: 
+
+```bash
+git pull
+git submodule update --init --recursive
+```
+
+At that point the plain `update` is enough, because the main project now points to the new commit.
+
+## Cloning MstHora2
+
+```bash
+git clone "git@github.com:igor-marinescu/MstHora2.git"
+cd MstHora2
+git submodule update --init --recursive
+```
+
+## Building MstHora2
+
+```bash
+mkdir build
+cd build
+cmake -DIO_INTERFACE=USB ../src
+make
+make flash
+```
+
+## CLI/Logging (USB/UART)
+
+There are two CLI/Logging options UART or USB (pico_stdio_usb).
+
+How to select USB (from `build` directory):
 
 ```
-cmake -B build -DIO_INTERFACE=USB     # USB CDC (pico_stdio_usb)
-cmake -B build -DIO_INTERFACE=UART    # your uart_drv (the default)
+cmake -DIO_INTERFACE=USB ../src
+```
+
+How to select UART (from `build` directory):
+
+```
+cmake -DIO_INTERFACE=UART ../src
 ```
 
 CMake remembers the value in its cache, so it stays set until you pass the other one. You can also change the default in CMakeLists.txt, but that only takes effect on a fresh build directory.
